@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel Pengawas — Monitor Ujian</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #151821;
+    --card: #1a1f2e;
+    --border: rgba(255,255,255,0.07);
+    --accent: #4ade80;
+    --accent-dim: rgba(74,222,128,0.12);
+    --warn: #fbbf24;
+    --warn-dim: rgba(251,191,36,0.12);
+    --danger: #f87171;
+    --danger-dim: rgba(248,113,113,0.12);
+    --blue: #60a5fa;
+    --blue-dim: rgba(96,165,250,0.12);
+    --purple: #a78bfa;
+    --purple-dim: rgba(167,139,250,0.12);
+    --orange: #fb923c;
+    --orange-dim: rgba(251,146,60,0.12);
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+  /* ── SELECTOR OVERLAY ── */
+  #selectorOverlay {
+    position: fixed; inset: 0; z-index: 9000;
+    background: var(--bg);
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    overflow-y: auto;
+  }
+
+  .selector-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 40px; max-width: 560px; width: 100%;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6);
+    margin: auto;
+  }
+
+  .selector-logo { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+  .selector-logo-icon { width: 48px; height: 48px; background: var(--accent); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .selector-logo-icon svg { width: 24px; height: 24px; color: #0d0f14; }
+  .selector-title { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .selector-sub   { font-size: 13px; color: var(--muted); font-family: var(--mono); margin-top: 3px; }
+
+  /* ── SELECTOR TABS ── */
+  .selector-tabs {
+    display: flex; gap: 0; margin-bottom: 24px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 12px; padding: 4px;
+  }
+  .selector-tab {
+    flex: 1; padding: 9px 16px; border-radius: 9px;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    cursor: pointer; border: none; background: transparent; color: var(--muted);
+    transition: all 0.18s; text-align: center; letter-spacing: 0.3px;
+  }
+  .selector-tab.active { background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+  .selector-tab:hover:not(.active) { color: var(--text); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .room-setup-section {
+    background: rgba(74,222,128,0.05); border: 1px solid rgba(74,222,128,0.15);
+    border-radius: 14px; padding: 20px; margin-bottom: 16px;
+  }
+  .room-setup-title {
+    font-size: 13px; font-weight: 700; color: var(--accent);
+    display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+  }
+  .room-setup-title svg { width: 16px; height: 16px; }
+  .room-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .room-form-group { display: flex; flex-direction: column; gap: 6px; }
+  .room-form-group label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  .room-input {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 12px; color: var(--text); font-family: var(--mono); font-size: 12px;
+    outline: none; transition: border-color 0.15s; width: 100%;
+  }
+  .room-input:focus { border-color: rgba(74,222,128,0.5); background: rgba(255,255,255,0.06); }
+  .room-input::placeholder { color: var(--muted); }
+  .url-input-row { display: flex; gap: 8px; }
+  .url-input-row .room-input { flex: 1; }
+  .btn-generate-code {
+    background: var(--accent-dim); border: 1px solid rgba(74,222,128,0.3); border-radius: 8px;
+    padding: 9px 12px; color: var(--accent); font-family: var(--mono); font-size: 11px;
+    font-weight: 700; cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .btn-generate-code:hover { background: rgba(74,222,128,0.2); }
+  .btn-generate-code svg { width: 12px; height: 12px; }
+  .room-actions { display: flex; gap: 8px; }
+  .btn-create-room {
+    flex: 1; padding: 12px; background: var(--accent); border: none; border-radius: 10px;
+    color: #0d0f14; font-family: var(--mono); font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-create-room:hover { background: #86efac; transform: translateY(-1px); }
+  .btn-create-room:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-create-room svg { width: 14px; height: 14px; }
+  .active-room-info {
+    background: var(--accent-dim); border: 1px solid rgba(74,222,128,0.2);
+    border-radius: 10px; padding: 12px 14px; display: none;
+    align-items: center; gap: 12px; margin-top: 12px;
+  }
+  .active-room-info.show { display: flex; }
+  .room-code-display {
+    font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--accent);
+    background: rgba(74,222,128,0.1); border: 1px solid rgba(74,222,128,0.25);
+    border-radius: 8px; padding: 6px 14px; letter-spacing: 4px;
+  }
+  .room-info-texts { flex: 1; }
+  .room-info-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 2px; }
+  .room-info-name { font-size: 13px; font-weight: 700; color: var(--text); }
+  .room-info-url { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+  .selector-note { margin-top: 14px; font-family: var(--mono); font-size: 10px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+  /* ── RUANGAN FILTER SETUP ── */
+  .ruangan-setup-section {
+    background: rgba(96,165,250,0.05); border: 1px solid rgba(96,165,250,0.2);
+    border-radius: 14px; padding: 20px; margin-bottom: 16px;
+  }
+  .ruangan-setup-title {
+    font-size: 13px; font-weight: 700; color: var(--blue);
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+  }
+  .ruangan-setup-title svg { width: 16px; height: 16px; }
+  .ruangan-setup-desc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 14px; line-height: 1.5; }
+
+  .ruangan-mode-tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .ruangan-mode-tab {
+    flex: 1; padding: 8px 10px; border-radius: 8px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+    cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--muted);
+    transition: all 0.15s; text-align: center;
+  }
+  .ruangan-mode-tab.active { background: var(--blue-dim); color: var(--blue); border-color: rgba(96,165,250,0.4); }
+  .ruangan-mode-tab:hover:not(.active) { background: rgba(255,255,255,0.04); color: var(--text); }
+
+  .ruangan-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
+  }
+  .ruangan-chip {
+    padding: 7px 6px; border-radius: 8px; font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); background: rgba(255,255,255,0.03); color: var(--muted);
+    transition: all 0.15s; text-align: center;
+  }
+  .ruangan-chip:hover { background: rgba(96,165,250,0.1); color: var(--blue); border-color: rgba(96,165,250,0.3); }
+  .ruangan-chip.selected { background: var(--blue-dim); color: var(--blue); border-color: rgba(96,165,250,0.5); }
+  .ruangan-chip.selected::before { content: '✓ '; }
+
+  .ruangan-selected-display {
+    margin-top: 10px; padding: 9px 12px; background: rgba(96,165,250,0.08);
+    border: 1px solid rgba(96,165,250,0.2); border-radius: 8px;
+    font-family: var(--mono); font-size: 11px; color: var(--blue);
+    display: none;
+  }
+  .ruangan-selected-display.show { display: block; }
+  .ruangan-selected-display strong { color: var(--text); }
+
+  .semua-mode-info {
+    padding: 12px; background: rgba(74,222,128,0.06); border: 1px solid rgba(74,222,128,0.15);
+    border-radius: 8px; font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.5;
+  }
+  .semua-mode-info strong { color: var(--accent); display: block; margin-bottom: 3px; }
+
+  /* ── GABUNG ROOM ── */
+  .gabung-section {
+    background: rgba(96,165,250,0.05); border: 1px solid rgba(96,165,250,0.18);
+    border-radius: 14px; padding: 22px; margin-bottom: 16px;
+  }
+  .gabung-title {
+    font-size: 13px; font-weight: 700; color: var(--blue);
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+  }
+  .gabung-title svg { width: 16px; height: 16px; }
+  .gabung-desc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+  .gabung-code-input {
+    background: rgba(255,255,255,0.05); border: 2px solid rgba(96,165,250,0.3); border-radius: 10px;
+    padding: 13px 16px; color: var(--blue); font-family: var(--mono); font-size: 22px; font-weight: 800;
+    outline: none; width: 100%; text-align: center; letter-spacing: 5px; text-transform: uppercase;
+    transition: border-color 0.15s, background 0.15s; margin-bottom: 10px;
+  }
+  .gabung-code-input:focus { border-color: rgba(96,165,250,0.7); background: rgba(96,165,250,0.07); }
+  .gabung-code-input::placeholder { color: var(--muted); letter-spacing: 3px; font-size: 16px; font-weight: 400; }
+  .gabung-room-preview {
+    background: var(--blue-dim); border: 1px solid rgba(96,165,250,0.2);
+    border-radius: 10px; padding: 12px 14px;
+    display: none; align-items: center; gap: 12px; margin-bottom: 14px;
+  }
+  .gabung-room-preview.show { display: flex; }
+  .gabung-preview-icon {
+    width: 36px; height: 36px; background: rgba(96,165,250,0.15); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .gabung-preview-icon svg { width: 16px; height: 16px; color: var(--blue); }
+  .gabung-preview-texts { flex: 1; min-width: 0; }
+  .gabung-preview-name { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 2px; }
+  .gabung-preview-url { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gabung-status {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    margin-bottom: 14px; min-height: 18px; display: flex; align-items: center; gap: 6px;
+  }
+  .gabung-status.error   { color: var(--danger); }
+  .gabung-status.loading { color: var(--warn); animation: blink-warn 1s ease infinite; }
+  .gabung-status.success { color: var(--accent); }
+  .gabung-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .btn-gabung-room {
+    width: 100%; padding: 12px; background: var(--blue); border: none; border-radius: 10px;
+    color: #0d0f14; font-family: var(--mono); font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-gabung-room:hover { background: #93c5fd; transform: translateY(-1px); }
+  .btn-gabung-room:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-gabung-room svg { width: 14px; height: 14px; }
+
+  /* ── MAIN APP ── */
+  #appContainer { display: none; }
+
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 14px 28px; display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 34px; height: 34px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .logo-icon svg { width: 17px; height: 17px; color: #0d0f14; }
+  .logo-text { font-size: 17px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-sub  { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .room-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--orange-dim); border: 1px solid rgba(251,146,60,0.3);
+    color: var(--orange); padding: 5px 12px; border-radius: 20px;
+    font-family: var(--mono); font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .room-badge:hover { background: rgba(251,146,60,0.2); }
+  .room-badge svg { width: 12px; height: 12px; }
+  .room-badge .room-code-sm { font-weight: 800; letter-spacing: 2px; }
+
+  .ruangan-mode-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--blue-dim); border: 1px solid rgba(96,165,250,0.3);
+    color: var(--blue); padding: 5px 12px; border-radius: 20px;
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .ruangan-mode-badge:hover { background: rgba(96,165,250,0.2); }
+  .ruangan-mode-badge svg { width: 12px; height: 12px; }
+  .ruangan-mode-badge.semua { background: var(--accent-dim); border-color: rgba(74,222,128,0.3); color: var(--accent); }
+
+  .live-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--accent-dim); border: 1px solid rgba(74,222,128,0.3);
+    color: var(--accent); padding: 5px 12px; border-radius: 20px;
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+  }
+  .live-dot { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; animation: pulse 1.5s ease infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.8); } }
+  .clock { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .btn-ganti-room {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 12px; background: rgba(100,116,139,0.1); border: 1px solid rgba(100,116,139,0.25);
+    border-radius: 20px; color: var(--muted); font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .btn-ganti-room:hover { background: rgba(100,116,139,0.2); color: var(--text); }
+  .btn-ganti-room svg { width: 11px; height: 11px; }
+
+  main { padding: 24px 28px; max-width: 1400px; margin: 0 auto; }
+
+  /* ── RUANGAN MONITOR BAR ── */
+  .ruangan-monitor-bar {
+    background: var(--card); border: 1px solid rgba(96,165,250,0.25);
+    border-radius: 14px; padding: 14px 18px; margin-bottom: 18px;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .ruangan-monitor-label {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .ruangan-monitor-label svg { width: 13px; height: 13px; color: var(--blue); }
+  .ruangan-tab-list { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .ruangan-tab {
+    padding: 5px 12px; border-radius: 20px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+    cursor: pointer; border: 1px solid rgba(96,165,250,0.25); background: var(--blue-dim); color: var(--blue);
+    transition: all 0.15s; display: flex; align-items: center; gap: 5px;
+  }
+  .ruangan-tab:hover { background: rgba(96,165,250,0.2); }
+  .ruangan-tab.active { background: var(--blue); color: #0d0f14; border-color: var(--blue); }
+  .ruangan-tab .tab-count { font-size: 10px; background: rgba(0,0,0,0.15); border-radius: 10px; padding: 1px 5px; }
+  .ruangan-tab.active .tab-count { background: rgba(0,0,0,0.2); }
+  .btn-ganti-ruangan {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 12px; background: rgba(96,165,250,0.08); border: 1px solid rgba(96,165,250,0.2);
+    border-radius: 20px; color: var(--muted); font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .btn-ganti-ruangan:hover { background: rgba(96,165,250,0.15); color: var(--blue); }
+  .btn-ganti-ruangan svg { width: 11px; height: 11px; }
+
+  .room-mgmt-bar {
+    background: var(--card); border: 1px solid rgba(251,146,60,0.2);
+    border-radius: 14px; padding: 16px 20px; margin-bottom: 20px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  .room-mgmt-info { display: flex; align-items: center; gap: 14px; flex: 1; }
+  .room-code-big { font-family: var(--mono); font-size: 22px; font-weight: 800; color: var(--accent); letter-spacing: 4px; }
+  .room-mgmt-details { display: flex; flex-direction: column; gap: 2px; }
+  .room-mgmt-name { font-size: 14px; font-weight: 700; }
+  .room-mgmt-url { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .room-mgmt-actions { display: flex; align-items: center; gap: 8px; }
+  .btn-edit-url {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 14px; background: var(--orange-dim); border: 1px solid rgba(251,146,60,0.3);
+    border-radius: 8px; color: var(--orange); font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .btn-edit-url:hover { background: rgba(251,146,60,0.2); }
+  .btn-edit-url svg { width: 12px; height: 12px; }
+
+  .stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+  .stat-label { font-size: 10px; color: var(--muted); font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 7px; }
+  .stat-value { font-size: 26px; font-weight: 800; line-height: 1; }
+  .stat-value.green  { color: var(--accent); }
+  .stat-value.yellow { color: var(--warn); }
+  .stat-value.red    { color: var(--danger); }
+  .stat-value.blue   { color: var(--blue); }
+  .stat-value.purple { color: var(--purple); }
+  .stat-value.white  { color: var(--text); }
+  .stat-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  .filter-bar {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 18px; margin-bottom: 18px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .filter-label { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+  .filter-label svg { width: 12px; height: 12px; }
+  .filter-sep { width: 1px; height: 22px; background: var(--border); flex-shrink: 0; }
+  .filter-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .filter-chip {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border-radius: 20px; font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--muted);
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .filter-chip:hover { background: rgba(255,255,255,0.05); color: var(--text); border-color: rgba(255,255,255,0.15); }
+  .filter-chip.active { background: var(--blue-dim); color: var(--blue); border-color: rgba(96,165,250,0.35); }
+  .filter-chip.active-purple { background: var(--purple-dim); color: var(--purple); border-color: rgba(167,139,250,0.35); }
+  .filter-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .filter-reset {
+    margin-left: auto; display: flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border-radius: 20px; font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; border: 1px solid rgba(248,113,113,0.25); background: var(--danger-dim); color: var(--danger); transition: all 0.15s;
+  }
+  .filter-reset:hover { background: rgba(248,113,113,0.2); }
+  .filter-reset svg { width: 10px; height: 10px; }
+  .filter-result-info { font-family: var(--mono); font-size: 11px; color: var(--muted); padding: 4px 9px; border-radius: 6px; background: rgba(255,255,255,0.03); border: 1px solid var(--border); white-space: nowrap; }
+  .filter-result-info b { color: var(--blue); }
+
+  .sections { display: grid; grid-template-columns: 1fr 360px; gap: 18px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .panel-header {
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .panel-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .panel-title svg { width: 15px; height: 15px; opacity: 0.7; }
+  .panel-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .count-badge { font-family: var(--mono); font-size: 11px; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,0.06); color: var(--muted); }
+  .btn-action {
+    display: flex; align-items: center; gap: 5px; border-radius: 7px; padding: 5px 11px;
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap; border: 1px solid;
+  }
+  .btn-action:hover { transform: translateY(-1px); }
+  .btn-action:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-action svg { width: 11px; height: 11px; flex-shrink: 0; }
+  .btn-delete-offline { background: var(--danger-dim); border-color: rgba(248,113,113,0.25); color: var(--danger); }
+  .btn-delete-offline:hover { background: rgba(248,113,113,0.2); border-color: rgba(248,113,113,0.5); }
+  .btn-download-table { background: rgba(96,165,250,0.1); border-color: rgba(96,165,250,0.25); color: var(--blue); }
+  .btn-download-table:hover { background: rgba(96,165,250,0.18); border-color: rgba(96,165,250,0.5); }
+  .btn-download-log { background: rgba(251,191,36,0.1); border-color: rgba(251,191,36,0.25); color: var(--warn); }
+  .btn-download-log:hover { background: rgba(251,191,36,0.18); border-color: rgba(251,191,36,0.5); }
+
+  .download-dropdown { position: relative; display: inline-block; }
+  .download-menu { display: none; position: absolute; right: 0; top: calc(100% + 5px); background: #1e2333; border: 1px solid rgba(96,165,250,0.25); border-radius: 10px; padding: 5px; z-index: 200; min-width: 175px; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  .download-menu.show { display: block; animation: fadeDown 0.15s ease; }
+  @keyframes fadeDown { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+  .download-menu-item { display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 7px; font-family: var(--mono); font-size: 11px; font-weight: 600; cursor: pointer; color: var(--text); transition: background 0.12s; white-space: nowrap; }
+  .download-menu-item:hover { background: rgba(255,255,255,0.06); }
+  .download-menu-item svg { width: 12px; height: 12px; opacity: 0.7; }
+  .download-menu-sep { height: 1px; background: var(--border); margin: 3px 0; }
+
+  .toast { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; align-items: center; gap: 9px; padding: 11px 16px; border-radius: 10px; font-size: 12px; font-weight: 600; font-family: var(--mono); box-shadow: 0 8px 32px rgba(0,0,0,0.4); transform: translateY(14px); opacity: 0; transition: all 0.25s cubic-bezier(0.34,1.56,0.64,1); pointer-events: none; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { background: #14532d; border: 1px solid rgba(74,222,128,0.3); color: var(--accent); }
+  .toast.error   { background: #450a0a; border: 1px solid rgba(248,113,113,0.3); color: var(--danger); }
+  .toast.info    { background: #1e3a5f; border: 1px solid rgba(96,165,250,0.3); color: var(--blue); }
+  .toast svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 500; align-items: center; justify-content: center; padding: 24px; backdrop-filter: blur(6px); }
+  .modal-backdrop.show { display: flex; }
+  .modal-card { background: #1a1f2e; border: 1px solid rgba(248,113,113,0.25); border-radius: 16px; padding: 26px; max-width: 380px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.5); animation: modalIn 0.2s ease; }
+  @keyframes modalIn { from { opacity: 0; transform: scale(0.94) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+  .modal-icon { width: 48px; height: 48px; background: var(--danger-dim); border: 1px solid rgba(248,113,113,0.2); border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+  .modal-icon svg { width: 22px; height: 22px; color: var(--danger); }
+  .modal-title { font-size: 16px; font-weight: 800; margin-bottom: 7px; }
+  .modal-desc { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 7px; }
+  .modal-count { display: inline-flex; align-items: center; gap: 5px; background: var(--danger-dim); border: 1px solid rgba(248,113,113,0.2); color: var(--danger); font-family: var(--mono); font-size: 11px; font-weight: 600; padding: 5px 11px; border-radius: 6px; margin-bottom: 20px; }
+  .modal-buttons { display: flex; gap: 9px; }
+  .btn-cancel { flex: 1; padding: 10px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+  .btn-cancel:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+  .btn-confirm-delete { flex: 1; padding: 10px; background: var(--danger); border: none; border-radius: 8px; color: #0d0f14; font-family: var(--mono); font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .btn-confirm-delete:hover { background: #fca5a5; }
+  .btn-confirm-delete:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-confirm-delete svg { width: 13px; height: 13px; }
+
+  #modalEditUrl .modal-card { border-color: rgba(251,146,60,0.25); }
+  .modal-icon.orange { background: var(--orange-dim); border-color: rgba(251,146,60,0.2); }
+  .modal-icon.orange svg { color: var(--orange); }
+  .modal-url-input { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid rgba(251,146,60,0.3); border-radius: 8px; padding: 10px 12px; color: var(--text); font-family: var(--mono); font-size: 12px; outline: none; margin-bottom: 16px; }
+  .modal-url-input:focus { border-color: rgba(251,146,60,0.6); }
+  .btn-save-url { flex: 1; padding: 10px; background: var(--orange); border: none; border-radius: 8px; color: #0d0f14; font-family: var(--mono); font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+  .btn-save-url:hover { background: #fdba74; }
+
+  /* MODAL GANTI RUANGAN */
+  #modalGantiRuangan .modal-card { border-color: rgba(96,165,250,0.25); max-width: 500px; }
+  .modal-icon.blue { background: var(--blue-dim); border-color: rgba(96,165,250,0.2); }
+  .modal-icon.blue svg { color: var(--blue); }
+  .modal-ruangan-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; margin-bottom: 16px; max-height: 220px; overflow-y: auto; }
+  .modal-ruangan-chip {
+    padding: 8px 6px; border-radius: 8px; font-family: var(--mono); font-size: 11px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); background: rgba(255,255,255,0.03); color: var(--muted);
+    transition: all 0.12s; text-align: center;
+  }
+  .modal-ruangan-chip:hover { background: var(--blue-dim); color: var(--blue); border-color: rgba(96,165,250,0.4); }
+  .modal-ruangan-chip.selected { background: var(--blue-dim); color: var(--blue); border-color: rgba(96,165,250,0.5); }
+  .modal-ruangan-chip.selected::before { content: '✓ '; }
+  .modal-semua-btn {
+    width: 100%; padding: 9px; background: var(--accent-dim); border: 1px solid rgba(74,222,128,0.25);
+    border-radius: 8px; color: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 700;
+    cursor: pointer; margin-bottom: 8px; transition: all 0.15s;
+  }
+  .modal-semua-btn:hover { background: rgba(74,222,128,0.2); }
+  .btn-apply-ruangan { flex: 1; padding: 10px; background: var(--blue); border: none; border-radius: 8px; color: #0d0f14; font-family: var(--mono); font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+  .btn-apply-ruangan:hover { background: #93c5fd; }
+
+  .peserta-table { width: 100%; border-collapse: collapse; }
+  .peserta-table th { padding: 9px 14px; text-align: left; font-size: 10px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); white-space: nowrap; }
+  .peserta-row { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+  .peserta-row:hover { background: rgba(255,255,255,0.02); }
+  .peserta-row:last-child { border-bottom: none; }
+  .peserta-row td { padding: 11px 14px; font-size: 13px; vertical-align: middle; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .peserta-info { display: flex; align-items: center; gap: 9px; }
+  .peserta-name { font-weight: 600; font-size: 13px; }
+  .peserta-id   { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .meta-pill { display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border-radius: 5px; font-family: var(--mono); font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .meta-pill.kelas   { background: var(--purple-dim); color: var(--purple); border: 1px solid rgba(167,139,250,0.2); }
+  .meta-pill.ruangan { background: var(--blue-dim); color: var(--blue); border: 1px solid rgba(96,165,250,0.2); margin-left: 4px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 6px; font-size: 11px; font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+  .status-pill.aman    { background: var(--accent-dim); color: var(--accent); border: 1px solid rgba(74,222,128,0.2); }
+  .status-pill.tab     { background: var(--warn-dim); color: var(--warn); border: 1px solid rgba(251,191,36,0.2); animation: blink-warn 1.5s ease infinite; }
+  .status-pill.keluar  { background: var(--danger-dim); color: var(--danger); border: 1px solid rgba(248,113,113,0.2); animation: blink-warn 1s ease infinite; }
+  .status-pill.offline { background: rgba(100,116,139,0.15); color: var(--muted); border: 1px solid rgba(100,116,139,0.2); }
+  .status-pill.selesai { background: rgba(96,165,250,0.12); color: var(--blue); border: 1px solid rgba(96,165,250,0.2); }
+  @keyframes blink-warn { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .violation-count { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: center; }
+  .violation-count.has-violations { color: var(--danger); font-weight: 600; }
+  .time-cell { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .notif-panel { display: flex; flex-direction: column; height: 600px; }
+  .notif-list  { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .notif-list::-webkit-scrollbar { width: 3px; }
+  .notif-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .notif-item { border-radius: 9px; padding: 11px 13px; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
+  .notif-item.tab     { background: var(--warn-dim); border: 1px solid rgba(251,191,36,0.2); }
+  .notif-item.keluar  { background: var(--danger-dim); border: 1px solid rgba(248,113,113,0.2); }
+  .notif-item.kembali { background: var(--accent-dim); border: 1px solid rgba(74,222,128,0.15); }
+  .notif-item.offline { background: rgba(100,116,139,0.1); border: 1px solid rgba(100,116,139,0.2); }
+  .notif-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
+  .notif-name { font-size: 12px; font-weight: 700; }
+  .notif-item.tab     .notif-name { color: var(--warn); }
+  .notif-item.keluar  .notif-name { color: var(--danger); }
+  .notif-item.kembali .notif-name { color: var(--accent); }
+  .notif-item.offline .notif-name { color: var(--muted); }
+  .notif-time { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .notif-msg  { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .notif-meta { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 3px; opacity: 0.7; }
+  .notif-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 7px; color: var(--muted); font-size: 13px; }
+  .notif-empty svg { width: 30px; height: 30px; opacity: 0.3; }
+  .sound-btn { background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px; color: var(--muted); font-family: var(--mono); font-size: 10px; cursor: pointer; display: flex; align-items: center; gap: 4px; transition: all 0.15s; }
+  .sound-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+  .sound-btn svg { width: 11px; height: 11px; }
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 52px 20px; gap: 11px; color: var(--muted); }
+  .empty-state svg { width: 38px; height: 38px; opacity: 0.3; }
+  .empty-state p { font-size: 13px; text-align: center; line-height: 1.5; }
+
+  @media (max-width: 1200px) { .stats-row { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 1024px) { .stats-row { grid-template-columns: repeat(2, 1fr); } .sections { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { header { padding: 11px 14px; } main { padding: 14px; } .room-form-grid { grid-template-columns: 1fr; } .ruangan-grid { grid-template-columns: repeat(3,1fr); } }
+</style>
+</head>
+<body>
+
+<!-- ══ SELECTOR OVERLAY ══ -->
+<div id="selectorOverlay">
+  <div class="selector-card">
+    <div class="selector-logo">
+      <div class="selector-logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div>
+        <div class="selector-title">Panel Pengawas</div>
+        <div class="selector-sub">Monitor Ujian — Firestore</div>
+      </div>
+    </div>
+
+    <!-- TABS -->
+    <div class="selector-tabs">
+      <div class="selector-tab active" id="tabBuat" onclick="switchSelectorTab('buat')">
+        ✦ Buat Room Baru
+      </div>
+      <div class="selector-tab" id="tabGabung" onclick="switchSelectorTab('gabung')">
+        → Gabung Room
+      </div>
+    </div>
+
+    <!-- ══ TAB: BUAT ROOM ══ -->
+    <div class="tab-content active" id="tabContentBuat">
+
+      <!-- ROOM SETUP -->
+      <div class="room-setup-section">
+        <div class="room-setup-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+          Buat Room Ujian
+        </div>
+        <div class="room-form-grid">
+          <div class="room-form-group">
+            <label>Nama Room / Mata Pelajaran</label>
+            <input class="room-input" id="inputRoomName" placeholder="Contoh: IPA Kelas IX" />
+          </div>
+          <div class="room-form-group">
+            <label>Kode Room</label>
+            <div class="url-input-row">
+              <input class="room-input" id="inputRoomCode" placeholder="Contoh: UJIPA01" style="text-transform:uppercase;letter-spacing:2px;font-weight:700;" />
+              <button class="btn-generate-code" onclick="generateCode()" title="Generate kode acak">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Auto
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="room-form-group" style="margin-bottom:0">
+          <label>URL Soal Ujian</label>
+          <input class="room-input" id="inputExamUrl" placeholder="https://contoh.com/soal-ujian" type="url" />
+        </div>
+      </div>
+
+      <!-- RUANGAN FILTER SETUP -->
+      <div class="ruangan-setup-section">
+        <div class="ruangan-setup-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          Filter Ruangan (Opsional)
+        </div>
+        <div class="ruangan-setup-desc">
+          Pilih ruangan yang ingin kamu monitor. Berguna untuk 850 peserta agar tidak lag.<br>
+          Biarkan kosong untuk monitor semua ruangan.
+        </div>
+
+        <div class="ruangan-mode-tabs">
+          <div class="ruangan-mode-tab active" id="tabSemua" onclick="setRuanganMode('semua')">
+            📋 Semua Ruangan
+          </div>
+          <div class="ruangan-mode-tab" id="tabPilih" onclick="setRuanganMode('pilih')">
+            🎯 Pilih Ruangan
+          </div>
+        </div>
+
+        <div id="modeSemuaContent">
+          <div class="semua-mode-info">
+            <strong>⚡ Monitor Semua Ruangan</strong>
+            Semua 850 peserta akan dipantau sekaligus. Gunakan filter ruangan di panel untuk menyaring tampilan.
+          </div>
+        </div>
+
+        <div id="modePilihContent" style="display:none">
+          <div class="ruangan-grid" id="ruanganSelectorGrid">
+            <!-- Generate Ruang 01 - 20 -->
+          </div>
+          <div class="ruangan-selected-display" id="ruanganSelectedDisplay">
+            Dipilih: <strong id="ruanganSelectedText">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="active-room-info" id="activeRoomInfo">
+        <div class="room-code-display" id="activeRoomCode">—</div>
+        <div class="room-info-texts">
+          <div class="room-info-label">Room Aktif</div>
+          <div class="room-info-name" id="activeRoomName">—</div>
+          <div class="room-info-url" id="activeRoomUrl">—</div>
+        </div>
+      </div>
+
+      <div class="room-actions" style="margin-top:14px">
+        <button class="btn-create-room" id="btnCreateRoom" onclick="buatRoom()" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          Buat Room & Masuk ke Panel
+        </button>
+      </div>
+
+      <div class="selector-note">
+        Peserta memasukkan <strong>Kode Room</strong> untuk bergabung.<br>
+        Database: <span style="color:var(--accent)">Firestore — pengawas-asaj78</span>
+      </div>
+
+    </div><!-- /tabContentBuat -->
+
+    <!-- ══ TAB: GABUNG ROOM ══ -->
+    <div class="tab-content" id="tabContentGabung">
+
+      <div class="gabung-section">
+        <div class="gabung-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          Gabung ke Room yang Sudah Ada
+        </div>
+        <div class="gabung-desc">
+          Masukkan kode room yang sudah dibuat sebelumnya.<br>
+          Kamu akan langsung masuk ke panel monitor tanpa mengubah data room.
+        </div>
+
+        <input
+          class="gabung-code-input"
+          id="gabungCodeInput"
+          type="text"
+          placeholder="KODE ROOM"
+          maxlength="10"
+          autocomplete="off"
+          spellcheck="false"
+          oninput="onGabungCodeInput()"
+          onkeydown="if(event.key==='Enter' && !document.getElementById('btnGabungRoom').disabled) gabungRoom()"
+        />
+
+        <div class="gabung-room-preview" id="gabungPreview">
+          <div class="gabung-preview-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+          </div>
+          <div class="gabung-preview-texts">
+            <div class="gabung-preview-name" id="gabungPreviewName">—</div>
+            <div class="gabung-preview-url" id="gabungPreviewUrl">—</div>
+          </div>
+        </div>
+
+        <div class="gabung-status" id="gabungStatus"></div>
+      </div>
+
+      <!-- RUANGAN FILTER untuk gabung -->
+      <div class="ruangan-setup-section" id="gabungRuanganSection" style="display:none">
+        <div class="ruangan-setup-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          Filter Ruangan (Opsional)
+        </div>
+        <div class="ruangan-setup-desc">
+          Pilih ruangan yang ingin kamu monitor, atau biarkan kosong untuk semua ruangan.
+        </div>
+        <div class="ruangan-mode-tabs">
+          <div class="ruangan-mode-tab active" id="gabungTabSemua" onclick="setGabungRuanganMode('semua')">
+            📋 Semua Ruangan
+          </div>
+          <div class="ruangan-mode-tab" id="gabungTabPilih" onclick="setGabungRuanganMode('pilih')">
+            🎯 Pilih Ruangan
+          </div>
+        </div>
+        <div id="gabungModeSemuaContent">
+          <div class="semua-mode-info">
+            <strong>⚡ Monitor Semua Ruangan</strong>
+            Semua peserta dari semua ruangan akan dipantau sekaligus.
+          </div>
+        </div>
+        <div id="gabungModePilihContent" style="display:none">
+          <div class="ruangan-grid" id="gabungRuanganGrid"></div>
+          <div class="ruangan-selected-display" id="gabungRuanganSelectedDisplay">
+            Dipilih: <strong id="gabungRuanganSelectedText">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="room-actions">
+        <button class="btn-gabung-room" id="btnGabungRoom" onclick="gabungRoom()" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          Masuk ke Panel
+        </button>
+      </div>
+
+      <div class="selector-note" style="margin-top:14px">
+        Room yang sudah ada tidak akan diubah.<br>
+        Database: <span style="color:var(--accent)">Firestore — pengawas-asaj78</span>
+      </div>
+
+    </div><!-- /tabContentGabung -->
+
+  </div>
+</div>
+
+<!-- ══ MAIN APP ══ -->
+<div id="appContainer">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div>
+        <div class="logo-text">Panel Pengawas</div>
+        <div class="logo-sub" id="headerSubLabel">Monitor Ujian — Real-time</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="ruangan-mode-badge" id="headerRuanganBadge" onclick="bukaGantiRuanganModal()" title="Klik untuk ganti ruangan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span id="headerRuanganLabel">Semua Ruangan</span>
+      </div>
+      <div class="room-badge" onclick="bukaEditUrlModal()" title="Klik untuk edit URL soal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/></svg>
+        Room: <span class="room-code-sm" id="headerRoomCode">—</span>
+      </div>
+      <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+      <div class="clock" id="clock">--:--:--</div>
+      <button class="btn-ganti-room" onclick="gantiRoom()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Ganti Room
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div class="room-mgmt-bar">
+      <div class="room-mgmt-info">
+        <div class="room-code-big" id="mgmtRoomCode">—</div>
+        <div class="room-mgmt-details">
+          <div class="room-mgmt-name" id="mgmtRoomName">—</div>
+          <div class="room-mgmt-url" id="mgmtRoomUrl">—</div>
+        </div>
+      </div>
+      <div class="room-mgmt-actions">
+        <button class="btn-edit-url" onclick="bukaEditUrlModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          Edit URL Soal
+        </button>
+      </div>
+    </div>
+
+    <!-- RUANGAN MONITOR BAR -->
+    <div class="ruangan-monitor-bar" id="ruanganMonitorBar" style="display:none">
+      <div class="ruangan-monitor-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        Monitor Ruangan:
+      </div>
+      <div class="ruangan-tab-list" id="ruanganTabList"></div>
+      <button class="btn-ganti-ruangan" onclick="bukaGantiRuanganModal()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        Ganti Ruangan
+      </button>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Total Peserta</div>
+        <div class="stat-value blue" id="statTotal">0</div>
+        <div class="stat-sub" id="statTotalSub">semua ruangan</div>
+      </div>
+      <div class="stat-card"><div class="stat-label">Sedang Ujian</div><div class="stat-value green" id="statAman">0</div></div>
+      <div class="stat-card"><div class="stat-label">Buka Tab Lain</div><div class="stat-value yellow" id="statTab">0</div></div>
+      <div class="stat-card"><div class="stat-label">Keluar Halaman</div><div class="stat-value red" id="statKeluar">0</div></div>
+      <div class="stat-card"><div class="stat-label">Kelas Aktif</div><div class="stat-value purple" id="statKelas">0</div></div>
+      <div class="stat-card"><div class="stat-label">Ruangan Aktif</div><div class="stat-value white" id="statRuangan">0</div></div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="filter-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>Filter</div>
+      <div class="filter-sep"></div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Kelas:</span>
+        <div class="filter-group" id="filterKelasGroup"><span style="font-family:var(--mono);font-size:11px;color:var(--muted);font-style:italic">Menunggu data...</span></div>
+      </div>
+      <div class="filter-sep"></div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Ruangan:</span>
+        <div class="filter-group" id="filterRuanganGroup"><span style="font-family:var(--mono);font-size:11px;color:var(--muted);font-style:italic">Menunggu data...</span></div>
+      </div>
+      <div class="filter-sep"></div>
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+        <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Status:</span>
+        <div class="filter-group" id="filterStatusGroup">
+          <button class="filter-chip" data-type="status" data-value="aman"    onclick="toggleFilter('status','aman')">   <span class="filter-dot" style="color:#4ade80"></span>Aman</button>
+          <button class="filter-chip" data-type="status" data-value="tab"     onclick="toggleFilter('status','tab')">    <span class="filter-dot" style="color:#fbbf24"></span>Tab Lain</button>
+          <button class="filter-chip" data-type="status" data-value="keluar"  onclick="toggleFilter('status','keluar')"> <span class="filter-dot" style="color:#f87171"></span>Keluar</button>
+          <button class="filter-chip" data-type="status" data-value="offline" onclick="toggleFilter('status','offline')"><span class="filter-dot" style="color:#64748b"></span>Offline</button>
+          <button class="filter-chip" data-type="status" data-value="selesai" onclick="toggleFilter('status','selesai')"><span class="filter-dot" style="color:#60a5fa"></span>Selesai</button>
+        </div>
+      </div>
+      <button class="filter-reset" onclick="resetFilter()" id="btnResetFilter" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Reset</button>
+      <div class="filter-result-info" id="filterResultInfo" style="display:none">Tampil <b id="filterResultCount">0</b> dari <b id="filterTotalCount">0</b></div>
+    </div>
+
+    <div class="sections">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Daftar Peserta
+          </div>
+          <div class="panel-actions">
+            <span class="count-badge" id="pesertaCount">0 peserta</span>
+            <div class="download-dropdown" id="tableDropdown">
+              <button class="btn-action btn-download-table" onclick="toggleDropdown('tableDropdown')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:9px;height:9px"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="download-menu" id="tableDropdownMenu">
+                <div class="download-menu-item" onclick="downloadTableCSV(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Download CSV</div>
+                <div class="download-menu-item" onclick="downloadTableJSON(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Download JSON</div>
+                <div class="download-menu-sep"></div>
+                <div class="download-menu-item" onclick="downloadTableViolationsOnly(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>Hanya Yang Melanggar</div>
+                <div class="download-menu-sep"></div>
+                <div class="download-menu-item" onclick="downloadTableFiltered(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>Download Hasil Filter</div>
+              </div>
+            </div>
+            <button class="btn-action btn-delete-offline" id="btnDeleteOffline" onclick="konfirmasiHapusOffline()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+              Hapus Offline
+            </button>
+          </div>
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="peserta-table">
+            <thead>
+              <tr>
+                <th>Peserta</th>
+                <th>Kelas / Ruangan</th>
+                <th>Status</th>
+                <th>Pelanggaran</th>
+                <th>Update</th>
+              </tr>
+            </thead>
+            <tbody id="pesertaBody">
+              <tr><td colspan="5"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><p>Belum ada peserta.<br>Bagikan <strong>Kode Room</strong> ke peserta.</p></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel notif-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            Log Peringatan
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <div class="download-dropdown" id="logDropdown">
+              <button class="btn-action btn-download-log" onclick="toggleDropdown('logDropdown')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Log
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:9px;height:9px"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="download-menu" id="logDropdownMenu">
+                <div class="download-menu-item" onclick="downloadLogCSV(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Download CSV</div>
+                <div class="download-menu-item" onclick="downloadLogTXT(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Download TXT</div>
+                <div class="download-menu-sep"></div>
+                <div class="download-menu-item" onclick="clearLog(); closeDropdowns()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>Bersihkan Log</div>
+              </div>
+            </div>
+            <button class="sound-btn" onclick="toggleSound()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+              <span id="soundLabel">Bunyi ON</span>
+            </button>
+          </div>
+        </div>
+        <div class="notif-list" id="notifList">
+          <div class="notif-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Belum ada peringatan</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- MODAL HAPUS OFFLINE -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-card">
+    <div class="modal-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg></div>
+    <div class="modal-title">Hapus Data Offline?</div>
+    <div class="modal-desc">Semua peserta dengan status <strong style="color:var(--muted)">Offline</strong> akan dihapus permanen dari Firestore.</div>
+    <div class="modal-count"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span id="modalOfflineText">0 peserta offline</span></div>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="tutupModal('modalBackdrop')">Batal</button>
+      <button class="btn-confirm-delete" id="btnConfirmDelete" onclick="hapusDataOffline()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/></svg>Hapus
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EDIT URL -->
+<div class="modal-backdrop" id="modalEditUrl">
+  <div class="modal-card">
+    <div class="modal-icon orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div>
+    <div class="modal-title">Edit URL Soal Ujian</div>
+    <div class="modal-desc">URL baru akan langsung diperbarui di Firestore. Peserta akan mendapat URL baru setelah reload.</div>
+    <input class="modal-url-input" id="editUrlInput" type="url" placeholder="https://contoh.com/soal-baru" />
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="tutupModal('modalEditUrl')">Batal</button>
+      <button class="btn-save-url" onclick="simpanUrlBaru()">Simpan URL</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL GANTI RUANGAN -->
+<div class="modal-backdrop" id="modalGantiRuangan">
+  <div class="modal-card" style="max-width:500px; border-color: rgba(96,165,250,0.25);">
+    <div class="modal-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+    <div class="modal-title">Ganti Filter Ruangan</div>
+    <div class="modal-desc" style="margin-bottom:14px">Pilih ruangan yang ingin dimonitor. Klik ruangan untuk toggle pilihan.</div>
+    <button class="modal-semua-btn" onclick="modalPilihSemua()">📋 Tampilkan Semua Ruangan</button>
+    <div class="modal-ruangan-grid" id="modalRuanganGrid"></div>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="tutupModal('modalGantiRuangan')">Batal</button>
+      <button class="btn-apply-ruangan" onclick="terapkanGantiRuangan()">Terapkan</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <svg id="toastIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"></svg>
+  <span id="toastMsg"></span>
+</div>
+
+<script>
+  /* ══════════════════════════════════════════
+     FIREBASE CONFIG
+  ══════════════════════════════════════════ */
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCQuIw5-2y12-79gPry_wsPNrzFEtR5NQE",
+    authDomain: "pengawas-asaj78.firebaseapp.com",
+    projectId: "pengawas-asaj78",
+    storageBucket: "pengawas-asaj78.firebasestorage.app",
+    messagingSenderId: "49121448919",
+    appId: "1:49121448919:web:fa35d0b4e1d857b1fdf192"
+  };
+
+  /* ── DAFTAR RUANGAN ── */
+  const DAFTAR_RUANGAN = Array.from({length:20},(_,i)=>`Ruang ${String(i+1).padStart(2,'0')}`);
+
+  /* ── STATE ── */
+  let db = null, firebaseApp = null, unsubscribePeserta = null;
+  let soundEnabled = true, isInitialLoad = true;
+  let currentRoom = { code: '', name: '', url: '' };
+  const pesertaData = {};
+  const avatarColors = ['#4ade80','#60a5fa','#f472b6','#fb923c','#a78bfa','#34d399','#f59e0b'];
+  const MAX_NOTIF = 100;
+  const logHistory = [];
+  const activeFilters = { kelas: null, ruangan: null, status: null };
+
+  let monitorRuangan = 'semua';
+  let activeRuanganTab = null;
+  let modalTempRuangan = [];
+
+  /* ── INIT FIREBASE ── */
+  firebaseApp = firebase.initializeApp(FIREBASE_CONFIG);
+  db = firebaseApp.firestore();
+
+  /* ══════════════════════════════════════════
+     SELECTOR TABS
+  ══════════════════════════════════════════ */
+  function switchSelectorTab(tab) {
+    const tabs = ['Buat', 'Gabung'];
+    tabs.forEach(t => {
+      const key = t.toLowerCase();
+      document.getElementById('tabContent' + t).classList.toggle('active', key === tab);
+      document.getElementById('tab' + t).classList.toggle('active', key === tab);
+    });
+    if (tab === 'gabung') {
+      setTimeout(() => document.getElementById('gabungCodeInput').focus(), 120);
+    }
+  }
+
+  /* ══════════════════════════════════════════
+     GABUNG ROOM
+  ══════════════════════════════════════════ */
+  let gabungRuanganMode = 'semua';
+  let gabungSelectedRuangan = [];
+  let gabungFoundRoom = null;
+  let gabungLookupTimer = null;
+
+  // Init gabung ruangan grid
+  (function() {
+    const grid = document.getElementById('gabungRuanganGrid');
+    if (!grid) return;
+    grid.innerHTML = DAFTAR_RUANGAN.map(r =>
+      `<div class="ruangan-chip" data-ruangan="${r}" onclick="toggleGabungRuangan('${r}')">${r}</div>`
+    ).join('');
+  })();
+
+  function setGabungRuanganMode(mode) {
+    gabungRuanganMode = mode;
+    document.getElementById('gabungTabSemua').classList.toggle('active', mode === 'semua');
+    document.getElementById('gabungTabPilih').classList.toggle('active', mode === 'pilih');
+    document.getElementById('gabungModeSemuaContent').style.display = mode === 'semua' ? 'block' : 'none';
+    document.getElementById('gabungModePilihContent').style.display = mode === 'pilih' ? 'block' : 'none';
+  }
+
+  function toggleGabungRuangan(ruangan) {
+    const idx = gabungSelectedRuangan.indexOf(ruangan);
+    if (idx === -1) gabungSelectedRuangan.push(ruangan);
+    else gabungSelectedRuangan.splice(idx, 1);
+    gabungSelectedRuangan.sort();
+    document.querySelectorAll('#gabungRuanganGrid .ruangan-chip').forEach(chip => {
+      chip.classList.toggle('selected', gabungSelectedRuangan.includes(chip.dataset.ruangan));
+    });
+    const display = document.getElementById('gabungRuanganSelectedDisplay');
+    const text = document.getElementById('gabungRuanganSelectedText');
+    if (gabungSelectedRuangan.length > 0) {
+      display.classList.add('show');
+      text.textContent = gabungSelectedRuangan.length <= 3
+        ? gabungSelectedRuangan.join(', ')
+        : `${gabungSelectedRuangan.slice(0,3).join(', ')} +${gabungSelectedRuangan.length-3} lainnya`;
+    } else {
+      display.classList.remove('show');
+    }
+  }
+
+  function setGabungStatus(msg, type) {
+    const el = document.getElementById('gabungStatus');
+    el.className = 'gabung-status' + (type ? ' ' + type : '');
+    el.innerHTML = msg ? `<span class="gabung-status-dot"></span>${msg}` : '';
+  }
+
+  function onGabungCodeInput() {
+    const input = document.getElementById('gabungCodeInput');
+    const raw   = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    input.value = raw;
+    const code  = raw.trim();
+
+    gabungFoundRoom = null;
+    document.getElementById('gabungPreview').classList.remove('show');
+    document.getElementById('gabungRuanganSection').style.display = 'none';
+    document.getElementById('btnGabungRoom').disabled = true;
+    clearTimeout(gabungLookupTimer);
+
+    if (code.length < 3) { setGabungStatus(''); return; }
+
+    setGabungStatus('Mencari room...', 'loading');
+    gabungLookupTimer = setTimeout(() => lookupRoom(code), 500);
+  }
+
+  async function lookupRoom(code) {
+    try {
+      const doc = await db.collection('rooms').doc(code).get();
+      if (!doc.exists) {
+        setGabungStatus(`Room "${code}" tidak ditemukan.`, 'error');
+        document.getElementById('gabungPreview').classList.remove('show');
+        document.getElementById('gabungRuanganSection').style.display = 'none';
+        document.getElementById('btnGabungRoom').disabled = true;
+        gabungFoundRoom = null;
+        return;
+      }
+      const data = doc.data();
+      gabungFoundRoom = { code, name: data.name || '(Tanpa Nama)', url: data.examUrl || '—' };
+
+      document.getElementById('gabungPreviewName').textContent = gabungFoundRoom.name;
+      document.getElementById('gabungPreviewUrl').textContent  = gabungFoundRoom.url;
+      document.getElementById('gabungPreview').classList.add('show');
+      document.getElementById('gabungRuanganSection').style.display = 'block';
+      document.getElementById('btnGabungRoom').disabled = false;
+      setGabungStatus('Room ditemukan!', 'success');
+    } catch(e) {
+      setGabungStatus('Error: ' + e.message, 'error');
+      gabungFoundRoom = null;
+    }
+  }
+
+  async function gabungRoom() {
+    if (!gabungFoundRoom) return;
+    const btn = document.getElementById('btnGabungRoom');
+    btn.disabled = true;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Masuk...';
+
+    if (gabungRuanganMode === 'semua') {
+      monitorRuangan = 'semua';
+    } else {
+      monitorRuangan = gabungSelectedRuangan.length > 0 ? [...gabungSelectedRuangan] : 'semua';
+    }
+    activeRuanganTab = null;
+
+    currentRoom = { code: gabungFoundRoom.code, name: gabungFoundRoom.name, url: gabungFoundRoom.url };
+    masukKePanel();
+  }
+
+  /* ══════════════════════════════════════════
+     SETUP FORM — BUAT ROOM
+  ══════════════════════════════════════════ */
+  let setupSelectedRuangan = [];
+  let setupMode = 'semua';
+
+  function initRuanganGrid() {
+    const grid = document.getElementById('ruanganSelectorGrid');
+    grid.innerHTML = DAFTAR_RUANGAN.map(r =>
+      `<div class="ruangan-chip" data-ruangan="${r}" onclick="toggleSetupRuangan('${r}')">${r}</div>`
+    ).join('');
+  }
+
+  function setRuanganMode(mode) {
+    setupMode = mode;
+    document.getElementById('tabSemua').classList.toggle('active', mode === 'semua');
+    document.getElementById('tabPilih').classList.toggle('active', mode === 'pilih');
+    document.getElementById('modeSemuaContent').style.display = mode === 'semua' ? 'block' : 'none';
+    document.getElementById('modePilihContent').style.display = mode === 'pilih' ? 'block' : 'none';
+  }
+
+  function toggleSetupRuangan(ruangan) {
+    const idx = setupSelectedRuangan.indexOf(ruangan);
+    if (idx === -1) setupSelectedRuangan.push(ruangan);
+    else setupSelectedRuangan.splice(idx, 1);
+    setupSelectedRuangan.sort();
+    document.querySelectorAll('#ruanganSelectorGrid .ruangan-chip').forEach(chip => {
+      chip.classList.toggle('selected', setupSelectedRuangan.includes(chip.dataset.ruangan));
+    });
+    const display = document.getElementById('ruanganSelectedDisplay');
+    const text = document.getElementById('ruanganSelectedText');
+    if (setupSelectedRuangan.length > 0) {
+      display.classList.add('show');
+      text.textContent = setupSelectedRuangan.length <= 3
+        ? setupSelectedRuangan.join(', ')
+        : `${setupSelectedRuangan.slice(0,3).join(', ')} +${setupSelectedRuangan.length-3} lainnya`;
+    } else {
+      display.classList.remove('show');
+    }
+  }
+
+  initRuanganGrid();
+
+  /* ── ROOM FORM ── */
+  function generateCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    document.getElementById('inputRoomCode').value = code;
+    validateRoomForm();
+  }
+
+  function validateRoomForm() {
+    const nama = document.getElementById('inputRoomName').value.trim();
+    const kode = document.getElementById('inputRoomCode').value.trim();
+    const url  = document.getElementById('inputExamUrl').value.trim();
+    document.getElementById('btnCreateRoom').disabled = !(nama && kode && url);
+  }
+
+  ['inputRoomName','inputRoomCode','inputExamUrl'].forEach(id => {
+    document.getElementById(id).addEventListener('input', validateRoomForm);
+  });
+  document.getElementById('inputRoomCode').addEventListener('input', function() {
+    this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  });
+
+  async function buatRoom() {
+    const nama = document.getElementById('inputRoomName').value.trim();
+    const kode = document.getElementById('inputRoomCode').value.trim().toUpperCase();
+    const url  = document.getElementById('inputExamUrl').value.trim();
+    if (!nama || !kode || !url) return;
+
+    if (setupMode === 'semua') {
+      monitorRuangan = 'semua';
+    } else {
+      monitorRuangan = setupSelectedRuangan.length > 0 ? [...setupSelectedRuangan] : 'semua';
+    }
+    activeRuanganTab = null;
+
+    const btn = document.getElementById('btnCreateRoom');
+    btn.disabled = true;
+    btn.textContent = 'Membuat room...';
+
+    try {
+      await db.collection('rooms').doc(kode).set({
+        name      : nama,
+        examUrl   : url,
+        createdAt : firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      currentRoom = { code: kode, name: nama, url: url };
+      document.getElementById('activeRoomCode').textContent = kode;
+      document.getElementById('activeRoomName').textContent = nama;
+      document.getElementById('activeRoomUrl').textContent  = url;
+      document.getElementById('activeRoomInfo').classList.add('show');
+      masukKePanel();
+    } catch(e) {
+      console.error(e);
+      btn.disabled = false;
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Buat Room & Masuk ke Panel';
+      alert('Gagal membuat room: ' + e.message);
+    }
+  }
+
+  function masukKePanel() {
+    document.getElementById('selectorOverlay').style.display = 'none';
+    document.getElementById('appContainer').style.display = 'block';
+    document.getElementById('headerRoomCode').textContent = currentRoom.code;
+    document.getElementById('mgmtRoomCode').textContent   = currentRoom.code;
+    document.getElementById('mgmtRoomName').textContent   = currentRoom.name;
+    document.getElementById('mgmtRoomUrl').textContent    = currentRoom.url;
+    updateRuanganUI();
+    listenToPeserta();
+  }
+
+  function gantiRoom() {
+    if (unsubscribePeserta) { unsubscribePeserta(); unsubscribePeserta = null; }
+    Object.keys(pesertaData).forEach(k => delete pesertaData[k]);
+    logHistory.length = 0;
+    isInitialLoad = true;
+    currentRoom = { code:'', name:'', url:'' };
+    monitorRuangan = 'semua';
+    activeRuanganTab = null;
+    setupSelectedRuangan = [];
+    setupMode = 'semua';
+    gabungFoundRoom = null;
+    gabungSelectedRuangan = [];
+    gabungRuanganMode = 'semua';
+    resetFilter();
+    renderTable();
+    updateStats();
+    clearLogSilent();
+
+    document.getElementById('appContainer').style.display = 'none';
+    document.getElementById('selectorOverlay').style.display = 'flex';
+    document.getElementById('activeRoomInfo').classList.remove('show');
+
+    // Reset buat form
+    setRuanganMode('semua');
+    document.querySelectorAll('#ruanganSelectorGrid .ruangan-chip').forEach(c => c.classList.remove('selected'));
+    document.getElementById('ruanganSelectedDisplay').classList.remove('show');
+
+    // Reset gabung form
+    document.getElementById('gabungCodeInput').value = '';
+    document.getElementById('gabungPreview').classList.remove('show');
+    document.getElementById('gabungRuanganSection').style.display = 'none';
+    document.getElementById('btnGabungRoom').disabled = true;
+    setGabungStatus('');
+    setGabungRuanganMode('semua');
+    document.querySelectorAll('#gabungRuanganGrid .ruangan-chip').forEach(c => c.classList.remove('selected'));
+    document.getElementById('gabungRuanganSelectedDisplay').classList.remove('show');
+
+    const btn = document.getElementById('btnCreateRoom');
+    btn.disabled = true;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Buat Room & Masuk ke Panel';
+    document.getElementById('inputRoomName').value = '';
+    document.getElementById('inputRoomCode').value = '';
+    document.getElementById('inputExamUrl').value  = '';
+
+    // Kembali ke tab buat
+    switchSelectorTab('buat');
+  }
+
+  /* ══════════════════════════════════════════
+     RUANGAN MONITOR UI
+  ══════════════════════════════════════════ */
+  function updateRuanganUI() {
+    const bar    = document.getElementById('ruanganMonitorBar');
+    const badge  = document.getElementById('headerRuanganBadge');
+    const label  = document.getElementById('headerRuanganLabel');
+    const subLbl = document.getElementById('headerSubLabel');
+
+    if (monitorRuangan === 'semua') {
+      bar.style.display = 'none';
+      badge.className = 'ruangan-mode-badge semua';
+      label.textContent = 'Semua Ruangan';
+      subLbl.textContent = 'Monitor Ujian — Semua Ruangan';
+    } else {
+      bar.style.display = 'flex';
+      badge.className = 'ruangan-mode-badge';
+      const jumlah = monitorRuangan.length;
+      label.textContent = jumlah === 1 ? monitorRuangan[0] : `${jumlah} Ruangan`;
+      subLbl.textContent = `Monitor: ${monitorRuangan.join(', ')}`;
+
+      const tabList = document.getElementById('ruanganTabList');
+      const semuaCount = monitorRuangan.reduce((acc, r) => {
+        return acc + Object.values(pesertaData).filter(p => p.ruangan === r).length;
+      }, 0);
+
+      let html = `<div class="ruangan-tab ${activeRuanganTab===null?'active':''}" onclick="setActiveRuanganTab(null)">
+        Semua <span class="tab-count">${semuaCount}</span>
+      </div>`;
+      monitorRuangan.forEach(r => {
+        const cnt = Object.values(pesertaData).filter(p => p.ruangan === r).length;
+        html += `<div class="ruangan-tab ${activeRuanganTab===r?'active':''}" onclick="setActiveRuanganTab('${r}')">
+          ${r} <span class="tab-count">${cnt}</span>
+        </div>`;
+      });
+      tabList.innerHTML = html;
+    }
+  }
+
+  function setActiveRuanganTab(ruangan) {
+    activeRuanganTab = ruangan;
+    updateRuanganUI();
+    renderTable();
+    updateStats();
+  }
+
+  /* ══════════════════════════════════════════
+     MODAL GANTI RUANGAN
+  ══════════════════════════════════════════ */
+  function bukaGantiRuanganModal() {
+    modalTempRuangan = monitorRuangan === 'semua' ? [] : [...monitorRuangan];
+    renderModalRuanganGrid();
+    document.getElementById('modalGantiRuangan').classList.add('show');
+  }
+
+  function renderModalRuanganGrid() {
+    const grid = document.getElementById('modalRuanganGrid');
+    grid.innerHTML = DAFTAR_RUANGAN.map(r => {
+      const sel = modalTempRuangan.includes(r);
+      return `<div class="modal-ruangan-chip ${sel?'selected':''}" onclick="toggleModalRuangan('${r}')">${r}</div>`;
+    }).join('');
+  }
+
+  function toggleModalRuangan(ruangan) {
+    const idx = modalTempRuangan.indexOf(ruangan);
+    if (idx === -1) modalTempRuangan.push(ruangan);
+    else modalTempRuangan.splice(idx, 1);
+    modalTempRuangan.sort();
+    renderModalRuanganGrid();
+  }
+
+  function modalPilihSemua() {
+    modalTempRuangan = [];
+    renderModalRuanganGrid();
+  }
+
+  function terapkanGantiRuangan() {
+    monitorRuangan = modalTempRuangan.length === 0 ? 'semua' : [...modalTempRuangan];
+    activeRuanganTab = null;
+    tutupModal('modalGantiRuangan');
+    updateRuanganUI();
+    renderTable();
+    updateStats();
+    const mode = monitorRuangan === 'semua' ? 'Semua Ruangan' : monitorRuangan.join(', ');
+    showToast(`Filter ruangan: ${mode}`, 'info');
+  }
+
+  /* ══════════════════════════════════════════
+     FIRESTORE REALTIME LISTENER
+  ══════════════════════════════════════════ */
+  function listenToPeserta() {
+    isInitialLoad = true;
+    const pesertaRef = db.collection('rooms').doc(currentRoom.code).collection('peserta');
+
+    unsubscribePeserta = pesertaRef.onSnapshot((snapshot) => {
+      snapshot.docChanges().forEach((change) => {
+        const id   = change.doc.id;
+        const data = change.doc.data();
+
+        if (change.type === 'added') {
+          pesertaData[id] = data;
+        }
+        if (change.type === 'modified') {
+          const prev = pesertaData[id];
+          if (prev && !isInitialLoad && prev.status !== data.status) {
+            if (isRuanganMonitored(data.ruangan)) {
+              addNotification(data, data.status);
+            }
+          }
+          pesertaData[id] = data;
+        }
+        if (change.type === 'removed') {
+          delete pesertaData[id];
+        }
+      });
+
+      if (isInitialLoad) isInitialLoad = false;
+
+      renderFilterChips();
+      updateRuanganUI();
+      renderTable();
+      updateStats();
+    }, (err) => {
+      console.error('Firestore listener error:', err);
+      showToast('Koneksi Firestore terputus.', 'error');
+    });
+  }
+
+  function isRuanganMonitored(ruangan) {
+    if (monitorRuangan === 'semua') return true;
+    return monitorRuangan.includes(ruangan);
+  }
+
+  function getMonitoredList() {
+    return Object.values(pesertaData).filter(p => {
+      if (!isRuanganMonitored(p.ruangan)) return false;
+      if (activeRuanganTab !== null && p.ruangan !== activeRuanganTab) return false;
+      return true;
+    });
+  }
+
+  /* ── EDIT URL MODAL ── */
+  function bukaEditUrlModal() {
+    document.getElementById('editUrlInput').value = currentRoom.url;
+    document.getElementById('modalEditUrl').classList.add('show');
+  }
+
+  async function simpanUrlBaru() {
+    const url = document.getElementById('editUrlInput').value.trim();
+    if (!url) { showToast('URL tidak boleh kosong.', 'error'); return; }
+    try {
+      await db.collection('rooms').doc(currentRoom.code).update({ examUrl: url });
+      currentRoom.url = url;
+      document.getElementById('mgmtRoomUrl').textContent = url;
+      tutupModal('modalEditUrl');
+      showToast('URL soal berhasil diperbarui!', 'success');
+    } catch(e) {
+      showToast('Gagal menyimpan URL: ' + e.message, 'error');
+    }
+  }
+
+  /* ── HELPERS ── */
+  function getInitials(name) {
+    if (!name || !name.trim()) return '?';
+    return name.trim().split(/\s+/).map(w => w[0]).join('').substring(0, 2).toUpperCase();
+  }
+  function getAvatarColor(id) {
+    let hash = 0;
+    for (let c of String(id)) hash = (hash << 5) - hash + c.charCodeAt(0);
+    return avatarColors[Math.abs(hash) % avatarColors.length];
+  }
+  function statusPill(status) {
+    const map = { aman:{cls:'aman',label:'Aman'}, tab:{cls:'tab',label:'Buka Tab Lain'}, keluar:{cls:'keluar',label:'Keluar Halaman'}, offline:{cls:'offline',label:'Offline'}, selesai:{cls:'selesai',label:'Selesai'} };
+    const s = map[status] || map.offline;
+    return `<span class="status-pill ${s.cls}"><span class="status-dot"></span>${s.label}</span>`;
+  }
+  function statusLabel(status) {
+    return {aman:'Aman',tab:'Buka Tab Lain',keluar:'Keluar Halaman',offline:'Offline',selesai:'Selesai'}[status] || status;
+  }
+  function timeAgo(ts) {
+    if (!ts) return '—';
+    const ms = ts.toMillis ? ts.toMillis() : (typeof ts === 'number' ? ts : Date.now());
+    const diff = Math.floor((Date.now() - ms) / 1000);
+    if (diff < 5)    return 'Baru saja';
+    if (diff < 60)   return `${diff} detik lalu`;
+    if (diff < 3600) return `${Math.floor(diff/60)} menit lalu`;
+    if (diff < 86400) return `${Math.floor(diff/3600)} jam lalu`;
+    return new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+  }
+  function nowStr() { return new Date().toLocaleString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  function filenameDate() { return new Date().toLocaleDateString('id-ID').replace(/\//g,'-'); }
+
+  /* ── FILTER ── */
+  function getUniqueValues(field) {
+    const vals = new Set();
+    getMonitoredList().forEach(p => { if (p[field]) vals.add(p[field]); });
+    return [...vals].sort();
+  }
+  function renderFilterChips() {
+    const kelasGroup   = document.getElementById('filterKelasGroup');
+    const ruanganGroup = document.getElementById('filterRuanganGroup');
+    const kelasList    = getUniqueValues('kelas');
+    const ruanganList  = getUniqueValues('ruangan');
+    kelasGroup.innerHTML   = kelasList.length === 0   ? `<span style="font-family:var(--mono);font-size:11px;color:var(--muted);font-style:italic">Belum ada</span>` : kelasList.map(k  => `<button class="filter-chip ${activeFilters.kelas===k?'active-purple':''}" data-type="kelas" data-value="${k}" onclick="toggleFilter('kelas','${encodeURIComponent(k)}')">${k}</button>`).join('');
+    ruanganGroup.innerHTML = ruanganList.length === 0 ? `<span style="font-family:var(--mono);font-size:11px;color:var(--muted);font-style:italic">Belum ada</span>` : ruanganList.map(r => `<button class="filter-chip ${activeFilters.ruangan===r?'active':''}" data-type="ruangan" data-value="${r}" onclick="toggleFilter('ruangan','${encodeURIComponent(r)}')">${r}</button>`).join('');
+  }
+  function toggleFilter(type, rawValue) {
+    const value = decodeURIComponent(rawValue);
+    activeFilters[type] = activeFilters[type] === value ? null : value;
+    if (type === 'status') document.querySelectorAll('[data-type="status"]').forEach(btn => btn.classList.toggle('active', btn.dataset.value === activeFilters.status));
+    renderFilterChips();
+    renderTable();
+    updateFilterUI();
+  }
+  function resetFilter() {
+    activeFilters.kelas = activeFilters.ruangan = activeFilters.status = null;
+    renderFilterChips();
+    document.querySelectorAll('[data-type="status"]').forEach(btn => btn.classList.remove('active'));
+    renderTable();
+    updateFilterUI();
+  }
+  function updateFilterUI() {
+    const hasFilter = activeFilters.kelas || activeFilters.ruangan || activeFilters.status;
+    document.getElementById('btnResetFilter').style.display = hasFilter ? 'flex' : 'none';
+    const filteredList = getFilteredList();
+    const monitoredList = getMonitoredList();
+    if (hasFilter) {
+      document.getElementById('filterResultInfo').style.display = 'flex';
+      document.getElementById('filterResultCount').textContent = filteredList.length;
+      document.getElementById('filterTotalCount').textContent  = monitoredList.length;
+    } else {
+      document.getElementById('filterResultInfo').style.display = 'none';
+    }
+  }
+  function getFilteredList() {
+    return getMonitoredList().filter(p => {
+      if (activeFilters.kelas   && p.kelas   !== activeFilters.kelas)   return false;
+      if (activeFilters.ruangan && p.ruangan !== activeFilters.ruangan) return false;
+      if (activeFilters.status  && p.status  !== activeFilters.status)  return false;
+      return true;
+    });
+  }
+
+  /* ── RENDER TABLE ── */
+  function renderTable() {
+    const tbody        = document.getElementById('pesertaBody');
+    const filteredList = getFilteredList();
+    document.getElementById('pesertaCount').textContent = `${filteredList.length} peserta`;
+
+    const offlineCount = getMonitoredList().filter(p => p.status === 'offline').length;
+    document.getElementById('btnDeleteOffline').disabled = offlineCount === 0;
+
+    if (filteredList.length === 0) {
+      const hasFilter = activeFilters.kelas || activeFilters.ruangan || activeFilters.status;
+      const msg = hasFilter
+        ? 'Tidak ada peserta yang sesuai dengan filter.'
+        : (monitorRuangan !== 'semua' && activeRuanganTab !== null)
+          ? `Belum ada peserta di <strong>${activeRuanganTab}</strong>.`
+          : 'Belum ada peserta.<br>Bagikan <strong>Kode Room</strong> ke peserta.';
+      tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><p>${msg}</p></div></td></tr>`;
+      updateFilterUI(); return;
+    }
+
+    const order = { keluar:0, tab:1, aman:2, selesai:3, offline:4 };
+    filteredList.sort((a,b) => (order[a.status]??5) - (order[b.status]??5));
+
+    tbody.innerHTML = filteredList.map(p => {
+      const color = getAvatarColor(p.id || p.nama || '?');
+      const v     = parseInt(p.violations, 10) || 0;
+      const namaDisplay = (p.nama && p.nama.trim()) ? p.nama.trim() : '(Tanpa Nama)';
+      const idDisplay   = (p.id   && String(p.id).trim()) ? String(p.id).trim() : '—';
+      const kelas   = p.kelas   ? `<span class="meta-pill kelas">${p.kelas}</span>` : '<span style="color:var(--muted);font-size:11px">—</span>';
+      const ruangan = p.ruangan ? `<span class="meta-pill ruangan">${p.ruangan}</span>` : '';
+      return `<tr class="peserta-row">
+        <td><div class="peserta-info">
+          <div class="avatar" style="background:${color}22;color:${color}">${getInitials(p.nama)}</div>
+          <div><div class="peserta-name">${namaDisplay}</div><div class="peserta-id">${idDisplay}</div></div>
+        </div></td>
+        <td><div style="display:flex;flex-wrap:wrap;gap:2px;align-items:center">${kelas}${ruangan}</div></td>
+        <td>${statusPill(p.status)}</td>
+        <td><div class="violation-count ${v>0?'has-violations':''}">${v>0?v+'×':'—'}</div></td>
+        <td><div class="time-cell">${p.lastUpdate ? timeAgo(p.lastUpdate) : '—'}</div></td>
+      </tr>`;
+    }).join('');
+    updateFilterUI();
+  }
+
+  /* ── STATS ── */
+  function updateStats() {
+    const monitored = getMonitoredList();
+    const all = Object.values(pesertaData);
+    document.getElementById('statTotal').textContent   = monitored.length;
+    document.getElementById('statAman').textContent    = monitored.filter(p=>p.status==='aman').length;
+    document.getElementById('statTab').textContent     = monitored.filter(p=>p.status==='tab').length;
+    document.getElementById('statKeluar').textContent  = monitored.filter(p=>p.status==='keluar').length;
+    document.getElementById('statKelas').textContent   = new Set(monitored.map(p=>p.kelas).filter(Boolean)).size;
+    document.getElementById('statRuangan').textContent = new Set(monitored.map(p=>p.ruangan).filter(Boolean)).size;
+
+    const subEl = document.getElementById('statTotalSub');
+    if (monitorRuangan !== 'semua' && all.length !== monitored.length) {
+      subEl.textContent = `dari ${all.length} total`;
+    } else {
+      subEl.textContent = 'semua ruangan';
+    }
+  }
+
+  /* ── DOWNLOAD TABLE ── */
+  function tableToCSV(list) {
+    const bom    = '\uFEFF';
+    const header = ['Nama','ID Peserta','Kelas','Ruangan','Status','Pelanggaran','Terakhir Update'];
+    const rows   = list.map(p => [p.nama||'',p.id||'',p.kelas||'—',p.ruangan||'—',statusLabel(p.status),parseInt(p.violations,10)||0,p.lastUpdate?new Date(p.lastUpdate.toMillis?p.lastUpdate.toMillis():p.lastUpdate).toLocaleString('id-ID'):'—']);
+    return bom + [header,...rows].map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  }
+  function downloadTableCSV() {
+    const list = getMonitoredList();
+    if (!list.length) { showToast('Tidak ada data.','info'); return; }
+    triggerDownload(tableToCSV(list),`Tabel_Peserta_${filenameDate()}.csv`,'text/csv;charset=utf-8;');
+    showToast(`${list.length} data berhasil didownload.`,'success');
+  }
+  function downloadTableJSON() {
+    const list = getMonitoredList();
+    if (!list.length) { showToast('Tidak ada data.','info'); return; }
+    const json = JSON.stringify({ exportedAt:nowStr(), room:currentRoom, total:list.length, peserta:list.map(p=>({nama:p.nama,id:p.id,kelas:p.kelas,ruangan:p.ruangan,status:statusLabel(p.status),pelanggaran:parseInt(p.violations,10)||0})) },null,2);
+    triggerDownload(json,`Tabel_Peserta_${filenameDate()}.json`,'application/json');
+    showToast(`${list.length} data berhasil didownload.`,'success');
+  }
+  function downloadTableViolationsOnly() {
+    const list = getMonitoredList().filter(p=>(parseInt(p.violations,10)||0)>0);
+    if (!list.length) { showToast('Tidak ada peserta dengan pelanggaran.','info'); return; }
+    triggerDownload(tableToCSV(list),`Pelanggaran_${filenameDate()}.csv`,'text/csv;charset=utf-8;');
+    showToast(`${list.length} data pelanggaran didownload.`,'success');
+  }
+  function downloadTableFiltered() {
+    const list = getFilteredList();
+    if (!list.length) { showToast('Tidak ada data pada filter ini.','info'); return; }
+    triggerDownload(tableToCSV(list),`Tabel_Filter_${filenameDate()}.csv`,'text/csv;charset=utf-8;');
+    showToast(`${list.length} data hasil filter didownload.`,'success');
+  }
+
+  /* ── DOWNLOAD LOG ── */
+  function downloadLogCSV() {
+    if (!logHistory.length) { showToast('Belum ada log.','info'); return; }
+    const bom = '\uFEFF';
+    const header = ['Waktu','Nama','ID','Kelas','Ruangan','Jenis','Keterangan'];
+    const rows   = logHistory.map(l=>[l.waktu,l.nama,l.id,l.kelas,l.ruangan,l.jenis,l.keterangan]);
+    const csv    = bom + [header,...rows].map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+    triggerDownload(csv,`Log_Peringatan_${filenameDate()}.csv`,'text/csv;charset=utf-8;');
+    showToast(`${logHistory.length} entri log didownload.`,'success');
+  }
+  function downloadLogTXT() {
+    if (!logHistory.length) { showToast('Belum ada log.','info'); return; }
+    const header = `LOG PERINGATAN UJIAN\nRoom: ${currentRoom.code} — ${currentRoom.name}\nDiekspor: ${nowStr()}\n${'='.repeat(50)}\n\n`;
+    const body   = logHistory.map((l,i)=>`[${String(i+1).padStart(3,'0')}] ${l.waktu}\n     Peserta  : ${l.nama} (${l.id})\n     Kelas    : ${l.kelas}\n     Ruangan  : ${l.ruangan}\n     Kejadian : ${l.jenis}\n`).join('\n');
+    triggerDownload(header+body,`Log_Peringatan_${filenameDate()}.txt`,'text/plain;charset=utf-8;');
+    showToast(`${logHistory.length} entri log didownload.`,'success');
+  }
+  function clearLog() {
+    logHistory.length = 0;
+    document.getElementById('notifList').innerHTML = `<div class="notif-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Belum ada peringatan</div>`;
+    showToast('Log dibersihkan.','info');
+  }
+  function clearLogSilent() {
+    logHistory.length = 0;
+    const el = document.getElementById('notifList');
+    if (el) el.innerHTML = `<div class="notif-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Belum ada peringatan</div>`;
+  }
+  function triggerDownload(content, filename, type) {
+    const blob = new Blob([content],{type}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download=filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  }
+
+  /* ── DROPDOWN ── */
+  function toggleDropdown(id) {
+    const menu = document.getElementById(id+'Menu');
+    const isOpen = menu.classList.contains('show');
+    closeDropdowns();
+    if (!isOpen) menu.classList.add('show');
+  }
+  function closeDropdowns() { document.querySelectorAll('.download-menu').forEach(m=>m.classList.remove('show')); }
+  document.addEventListener('click', e => { if (!e.target.closest('.download-dropdown')) closeDropdowns(); });
+
+  /* ── HAPUS OFFLINE ── */
+  function konfirmasiHapusOffline() {
+    const n = getMonitoredList().filter(p=>p.status==='offline').length;
+    if (n === 0) { showToast('Tidak ada data offline.','info'); return; }
+    document.getElementById('modalOfflineText').textContent = `${n} peserta offline akan dihapus`;
+    document.getElementById('modalBackdrop').classList.add('show');
+  }
+  function tutupModal(id) { document.getElementById(id).classList.remove('show'); }
+
+  async function hapusDataOffline() {
+    if (!db) return;
+    const offlineIds = Object.entries(pesertaData)
+      .filter(([,p]) => p.status === 'offline' && isRuanganMonitored(p.ruangan))
+      .map(([k]) => k);
+    if (!offlineIds.length) { tutupModal('modalBackdrop'); return; }
+
+    const btn = document.getElementById('btnConfirmDelete');
+    btn.disabled = true;
+
+    try {
+      const batch = db.batch();
+      offlineIds.forEach(id => {
+        const ref = db.collection('rooms').doc(currentRoom.code).collection('peserta').doc(id);
+        batch.delete(ref);
+      });
+      await batch.commit();
+      tutupModal('modalBackdrop');
+      showToast(`${offlineIds.length} data offline dihapus.`, 'success');
+    } catch(e) {
+      showToast('Gagal menghapus data: ' + e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('modalBackdrop').addEventListener('click', function(e) { if (e.target===this) tutupModal('modalBackdrop'); });
+  document.getElementById('modalEditUrl').addEventListener('click', function(e) { if (e.target===this) tutupModal('modalEditUrl'); });
+  document.getElementById('modalGantiRuangan').addEventListener('click', function(e) { if (e.target===this) tutupModal('modalGantiRuangan'); });
+
+  /* ── TOAST ── */
+  let toastTimer;
+  function showToast(msg, type='info') {
+    const toast=document.getElementById('toast'),icon=document.getElementById('toastIcon'),text=document.getElementById('toastMsg');
+    const icons={ success:'<polyline points="20 6 9 17 4 12"/>', error:'<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>', info:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>' };
+    toast.className=`toast ${type}`; icon.innerHTML=icons[type]||icons.info; text.textContent=msg;
+    clearTimeout(toastTimer);
+    requestAnimationFrame(()=>{ requestAnimationFrame(()=>toast.classList.add('show')); });
+    toastTimer = setTimeout(()=>toast.classList.remove('show'),3500);
+  }
+
+  /* ── NOTIFIKASI ── */
+  function addNotification(peserta, type) {
+    const listEl = document.getElementById('notifList');
+    const empty  = listEl.querySelector('.notif-empty');
+    if (empty) empty.remove();
+    if (soundEnabled) playBeep(type);
+
+    const msgMap = { tab:'membuka tab lain saat ujian.', keluar:'keluar dari halaman ujian!', aman:'kembali ke halaman ujian.', offline:'terputus dari jaringan.', selesai:'telah menyelesaikan ujian.' };
+    const msg      = msgMap[type] || 'status berubah.';
+    const namaLog  = (peserta.nama && peserta.nama.trim()) ? peserta.nama.trim() : '(Tanpa Nama)';
+    const idLog    = (peserta.id   && String(peserta.id).trim()) ? String(peserta.id).trim() : '—';
+
+    logHistory.unshift({ waktu:nowStr(), nama:namaLog, id:idLog, kelas:peserta.kelas||'—', ruangan:peserta.ruangan||'—', jenis:type==='aman'?'Kembali':type==='tab'?'Tab Lain':type==='keluar'?'Keluar':type==='selesai'?'Selesai':'Offline', keterangan:msg });
+
+    const typeClass = type==='aman'?'kembali':type;
+    const time = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const metaInfo = [peserta.kelas, peserta.ruangan].filter(Boolean).join(' · ');
+
+    const div = document.createElement('div');
+    div.className = `notif-item ${typeClass}`;
+    div.innerHTML = `<div class="notif-header"><span class="notif-name">${namaLog}</span><span class="notif-time">${time}</span></div><div class="notif-msg">${namaLog} ${msg}</div>${metaInfo?`<div class="notif-meta">${metaInfo}</div>`:''}`;
+    listEl.insertBefore(div, listEl.firstChild);
+    while (listEl.children.length > MAX_NOTIF) listEl.removeChild(listEl.lastChild);
+    if (logHistory.length > MAX_NOTIF) logHistory.splice(MAX_NOTIF);
+  }
+
+  function playBeep(type) {
+    try {
+      const ctx=new (window.AudioContext||window.webkitAudioContext)(),osc=ctx.createOscillator(),gain=ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value=type==='keluar'?440:type==='offline'?350:600;
+      gain.gain.value=type==='keluar'?0.3:0.2;
+      osc.start(); osc.stop(ctx.currentTime+(type==='keluar'?0.4:0.2));
+      osc.onended=()=>{ try{ctx.close();}catch(e){} };
+    } catch(e) {}
+  }
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    document.getElementById('soundLabel').textContent = soundEnabled ? 'Bunyi ON' : 'Bunyi OFF';
+  }
+
+  /* ── CLOCK & TIMESTAMP REFRESH ── */
+  function updateClock() { document.getElementById('clock').textContent = new Date().toLocaleTimeString('id-ID'); }
+  function refreshTimestamps() {
+    const filteredList = getFilteredList();
+    const order = {keluar:0,tab:1,aman:2,selesai:3,offline:4};
+    filteredList.sort((a,b)=>(order[a.status]??5)-(order[b.status]??5));
+    document.querySelectorAll('#pesertaBody .time-cell').forEach((cell,i)=>{
+      const p = filteredList[i];
+      if (p && p.lastUpdate) cell.textContent = timeAgo(p.lastUpdate);
+    });
+  }
+
+  setInterval(updateClock, 1000);
+  setInterval(refreshTimestamps, 30000);
+  updateClock();
+</script>
+</body>
+</html>
